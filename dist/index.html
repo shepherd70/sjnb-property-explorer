@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saint John Property Explorer — assessments &amp; sales</title>
+<meta name="description" content="Explore property assessments and recent sale prices across the Greater Saint John, New Brunswick area. Open data from Service New Brunswick / GeoNB.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  :root {
+    --bg: #0f2231; --bar: #13344a; --ink: #16242e; --muted: #5a6b76;
+    --line: #d9e1e7; --accent: #d81b60; --pill: rgba(255,255,255,.94);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink); background: var(--bg);
+    display: flex; flex-direction: column; height: 100vh;
+  }
+  header {
+    background: var(--bar); color: #eaf2f8; padding: 10px 16px;
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  header .scope { font-size: 12px; color: #9fc4dc; }
+  header #vintage { font-size: 12px; color: #cfe2ef; margin-left: auto; text-align: right; }
+  main { position: relative; flex: 1 1 auto; min-height: 0; }
+  #map { position: absolute; inset: 0; background: #e8edf0; }
+  #map .loading {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 14px;
+  }
+  .pill {
+    position: absolute; z-index: 5; background: var(--pill); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px;
+    font-size: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.12); max-width: 70%;
+  }
+  #status { top: 10px; left: 10px; }
+  #legend {
+    position: absolute; z-index: 5; left: 10px; bottom: 22px;
+    background: var(--pill); border: 1px solid var(--line); border-radius: 8px;
+    padding: 9px 11px; box-shadow: 0 1px 4px rgba(0,0,0,.12); font-size: 11.5px;
+  }
+  #legend b { display: block; font-size: 11px; color: var(--muted); font-weight: 600;
+              text-transform: uppercase; letter-spacing: .4px; margin-bottom: 5px; }
+  #legend .row { display: flex; align-items: center; gap: 7px; margin: 2px 0; }
+  #legend .sw { width: 16px; height: 12px; border: 1px solid rgba(0,0,0,.15); border-radius: 2px; }
+  footer {
+    background: var(--bar); color: #b9d2e2; font-size: 11.5px; padding: 7px 16px;
+    display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center;
+  }
+  footer a { color: #cfe7f6; }
+  /* popup */
+  .maplibregl-popup-content { padding: 11px 13px; border-radius: 8px; font: inherit; }
+  .pop-addr { font-weight: 650; font-size: 14px; }
+  .pop-desc { color: var(--muted); margin-bottom: 6px; text-transform: capitalize; }
+  .pop table { border-collapse: collapse; width: 100%; }
+  .pop th { text-align: left; font-weight: 500; color: var(--muted); padding: 1px 10px 1px 0; white-space: nowrap; vertical-align: top; }
+  .pop td { text-align: right; font-variant-numeric: tabular-nums; padding: 1px 0; }
+  .pop-sale td { color: #1a7a3c; font-weight: 600; }
+  .pop-paol { display: inline-block; margin-top: 7px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Saint John Property Explorer</h1>
+  <span class="scope">Greater Saint John · assessments &amp; sales (since 2009)</span>
+  <span id="vintage">Loading data vintage…</span>
+</header>
+
+<main>
+  <div id="map"><div class="loading">Loading map…</div></div>
+  <div id="status" class="pill" hidden></div>
+  <div id="legend" hidden>
+    <b>Assessed value</b>
+    <div class="row"><span class="sw" style="background:#08519c"></span>$1M and up</div>
+    <div class="row"><span class="sw" style="background:#3182bd"></span>$500k – $1M</div>
+    <div class="row"><span class="sw" style="background:#6baed6"></span>$350k – $500k</div>
+    <div class="row"><span class="sw" style="background:#9ecae1"></span>$200k – $350k</div>
+    <div class="row"><span class="sw" style="background:#c6dbef"></span>$100k – $200k</div>
+    <div class="row"><span class="sw" style="background:#eff3ff"></span>under $100k</div>
+  </div>
+</main>
+
+<footer>
+  <span>Contains information licensed under the
+    <a href="https://www.snb.ca/e/2000/data-E.html" target="_blank" rel="noopener">Open Government Licence – New Brunswick</a>.
+    Data: Service New Brunswick / GeoNB.</span>
+  <span>Assessment history &amp; full details:
+    <a href="https://paol-efel.snb.ca/" target="_blank" rel="noopener">PAOL ↗</a></span>
+  <span>Independent project — not affiliated with Service New Brunswick.</span>
+</footer>
+
+<script>
+'use strict';
+
+/* ───────────────────────── data source ─────────────────────────
+ * Province of NB "Property Assessment Map" (r46k-5j2j) on the GNB Socrata
+ * instance. One row per parcel (PAN): geometry in WGS84 (EPSG:4326), assessed
+ * value, the most-recent sale price + date (sales recorded since 2009-01-01),
+ * tax levy, civic address, and property description. See docs/data-validation.md.
+ * ──────────────────────────────────────────────────────────────── */
+const API = 'https://gnb.socrata.com/resource/r46k-5j2j.json';
+
+// "Greater Saint John" scope = these taxing authorities (ta_desc). ~51,841 parcels.
+const REGION_TAS = ['Saint John', 'Quispamsis', 'Rothesay', 'Grand Bay-Westfield', 'Hampton', 'Fundy-St. Martins'];
+
+// Every field the app selects from the API. The live smoke test self-extracts
+// this list and verifies each field still exists — keep it the single source.
+const fields = 'pan,pan_int,location,descript,ta_desc,assess_yr,assess_val,trans_date,sale_val,tax_levy,the_geom';
+
+// Loading parcels only makes sense once zoomed in — at city scale there are tens
+// of thousands. Below MIN_PARCEL_ZOOM we show a hint instead of fetching.
+const MIN_PARCEL_ZOOM = 13;
+const MAX_PARCELS = 6000;   // hard cap per viewport fetch (keeps payloads ~MBs)
+const BBOX_PAD = 0.25;      // pad the query box beyond the viewport: fewer refetches, no edge gaps
+const EMPTY_FC = { type: 'FeatureCollection', features: [] };
+
+/* ───────────────── pure helpers (no DOM / no network) ─────────────────
+ * These are covered by the offline test harness (test/harness.js), which
+ * self-extracts this script so the tests can't drift from the live app.
+ * ────────────────────────────────────────────────────────────────────── */
+
+// Serialize {name: value} into a SoQL query string ($name=value&…).
+function soqlQuery(params) {
+  return Object.entries(params)
+    .map(([k, v]) => `${encodeURIComponent('$' + k)}=${encodeURIComponent(v)}`)
+    .join('&');
+}
+
+// SoQL clause restricting rows to the Greater Saint John taxing authorities.
+function regionClause() {
+  return 'ta_desc in(' + REGION_TAS.map(t => `'${String(t).replace(/'/g, "''")}'`).join(',') + ')';
+}
+
+// SoQL $where for the parcels overlapping a map-bounds box (padded), within the
+// region. within_box(geom, north_lat, west_lon, south_lat, east_lon).
+function viewportWhere(b, pad = BBOX_PAD) {
+  const dLat = (b.north - b.south) * pad;
+  const dLon = (b.east - b.west) * pad;
+  const N = b.north + dLat, S = b.south - dLat;
+  const W = b.west - dLon, E = b.east + dLon;
+  return `within_box(the_geom, ${N}, ${W}, ${S}, ${E}) AND ${regionClause()}`;
+}
+
+// One SODA row → a GeoJSON Feature for MapLibre. the_geom is already GeoJSON;
+// numeric columns arrive as strings and are coerced. Rows without geometry drop.
+function rowToFeature(row) {
+  if (!row || !row.the_geom) return null;
+  const num = v => (v == null || v === '') ? null : Number(v);
+  return {
+    type: 'Feature',
+    geometry: row.the_geom,
+    properties: {
+      pan: row.pan || '',
+      location: row.location || '',
+      descript: row.descript || '',
+      ta_desc: row.ta_desc || '',
+      assess_yr: row.assess_yr || '',
+      assess_val: num(row.assess_val),
+      sale_val: num(row.sale_val),
+      trans_date: row.trans_date || null,
+      tax_levy: num(row.tax_levy)
+    }
+  };
+}
+
+function rowsToGeoJSON(rows) {
+  return { type: 'FeatureCollection', features: (rows || []).map(rowToFeature).filter(Boolean) };
+}
+
+// formatters
+function fmtMoney(n) {
+  return (n == null || isNaN(n)) ? '—' : '$' + Math.round(n).toLocaleString('en-CA');
+}
+function fmtDate(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? null : d.toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Human-readable "last sale" line from a parcel's properties.
+function saleLine(p) {
+  const v = Number(p.sale_val), d = fmtDate(p.trans_date);
+  return (v > 0 && d) ? `${fmtMoney(v)} · ${d}` : 'No sale on record since 2009';
+}
+
+/* ───────────────────────── network ───────────────────────── */
+async function soql(params, signal) {
+  const r = await fetch(`${API}?${soqlQuery(params)}`, signal ? { signal } : undefined);
+  if (!r.ok) throw new Error(`API ${r.status}: ${(await r.text()).slice(0, 160)}`);
+  return r.json();
+}
+
+/* ───────────────────── app (DOM + MapLibre) ───────────────────── */
+function init() {
+  const statusEl = document.getElementById('status');
+  const legendEl = document.getElementById('legend');
+  const vintageEl = document.getElementById('vintage');
+  const setStatus = msg => { statusEl.hidden = !msg; statusEl.textContent = msg || ''; };
+
+  const map = new maplibregl.Map({
+    container: 'map',
+    style: {
+      version: 8,
+      sources: {
+        carto: {
+          type: 'raster',
+          tiles: ['a', 'b', 'c', 'd'].map(s => `https://${s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png`),
+          tileSize: 256,
+          attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
+        },
+        parcels: { type: 'geojson', data: EMPTY_FC, promoteId: 'pan' }
+      },
+      layers: [
+        { id: 'carto', type: 'raster', source: 'carto' },
+        {
+          id: 'parcels-fill', type: 'fill', source: 'parcels',
+          paint: {
+            'fill-color': ['interpolate', ['linear'], ['to-number', ['get', 'assess_val'], 0],
+              0, '#eff3ff', 100000, '#c6dbef', 200000, '#9ecae1',
+              350000, '#6baed6', 500000, '#3182bd', 1000000, '#08519c'],
+            'fill-opacity': 0.55
+          }
+        },
+        {
+          id: 'parcels-line', type: 'line', source: 'parcels',
+          paint: {
+            'line-color': '#4a5b66',
+            'line-opacity': 0.5,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.15, 18, 1.1]
+          }
+        },
+        {
+          id: 'parcels-hl', type: 'line', source: 'parcels',
+          filter: ['==', ['get', 'pan'], '__none__'],
+          paint: { 'line-color': '#d81b60', 'line-width': 2.5 }
+        }
+      ]
+    },
+    center: [-66.0578, 45.2733], // uptown Saint John
+    zoom: 14, minZoom: 9, maxZoom: 19,
+    attributionControl: false
+  });
+
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  map.addControl(new maplibregl.AttributionControl({ compact: false }), 'bottom-right');
+  map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+
+  // ── viewport-driven parcel loading, with a request-race guard ──
+  let loadSeq = 0, controller = null;
+  async function loadViewport() {
+    const z = map.getZoom();
+    if (z < MIN_PARCEL_ZOOM) {
+      map.getSource('parcels').setData(EMPTY_FC);
+      setStatus(`Zoom in to load parcels (zoom ${z.toFixed(1)} / need ${MIN_PARCEL_ZOOM}+)`);
+      return;
+    }
+    const lb = map.getBounds();
+    const where = viewportWhere({ north: lb.getNorth(), south: lb.getSouth(), east: lb.getEast(), west: lb.getWest() });
+    const mine = ++loadSeq;
+    if (controller) controller.abort();
+    controller = new AbortController();
+    setStatus('Loading parcels…');
+    try {
+      const rows = await soql({ select: fields, where, limit: MAX_PARCELS }, controller.signal);
+      if (mine !== loadSeq) return; // a newer pan/zoom superseded this fetch
+      map.getSource('parcels').setData(rowsToGeoJSON(rows));
+      setStatus(rows.length >= MAX_PARCELS
+        ? `Showing first ${MAX_PARCELS.toLocaleString()} parcels — zoom in for the rest`
+        : `${rows.length.toLocaleString()} parcel${rows.length === 1 ? '' : 's'} in view`);
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      console.error(e);
+      setStatus('Could not load parcels (API error) — pan or zoom to retry.');
+    }
+  }
+
+  async function loadVintage() {
+    try {
+      const r = await soql({ select: 'max(assess_yr) as yr, max(trans_date) as last_sale', where: regionClause() });
+      const yr = r[0] && r[0].yr, last = fmtDate(r[0] && r[0].last_sale);
+      vintageEl.textContent = `Assessment year ${yr || '—'} · latest recorded sale ${last || '—'} · refreshed monthly`;
+    } catch (e) {
+      vintageEl.textContent = 'Data: Service New Brunswick / GeoNB';
+    }
+  }
+
+  // ── click a parcel → highlight + detail popup ──
+  map.on('click', 'parcels-fill', e => {
+    const f = e.features && e.features[0];
+    if (!f) return;
+    const p = f.properties;
+    map.setFilter('parcels-hl', ['==', ['get', 'pan'], p.pan]);
+    new maplibregl.Popup({ maxWidth: '290px', closeButton: true })
+      .setLngLat(e.lngLat)
+      .setHTML(
+        `<div class="pop">
+           <div class="pop-addr">${esc(p.location || '(no civic address)')}</div>
+           <div class="pop-desc">${esc((p.descript || '').toLowerCase())}</div>
+           <table>
+             <tr><th>Assessed (${esc(p.assess_yr)})</th><td>${fmtMoney(Number(p.assess_val))}</td></tr>
+             <tr class="pop-sale"><th>Last sale</th><td>${esc(saleLine(p))}</td></tr>
+             <tr><th>Tax levy</th><td>${fmtMoney(Number(p.tax_levy))}</td></tr>
+             <tr><th>PAN</th><td>${esc(p.pan)}</td></tr>
+             <tr><th>Municipality</th><td>${esc(p.ta_desc)}</td></tr>
+           </table>
+           <a class="pop-paol" href="https://paol-efel.snb.ca/" target="_blank" rel="noopener">Assessment history on PAOL ↗</a>
+         </div>`)
+      .on('close', () => map.setFilter('parcels-hl', ['==', ['get', 'pan'], '__none__']))
+      .addTo(map);
+  });
+  map.on('mouseenter', 'parcels-fill', () => { map.getCanvas().style.cursor = 'pointer'; });
+  map.on('mouseleave', 'parcels-fill', () => { map.getCanvas().style.cursor = ''; });
+
+  map.on('load', () => {
+    const ld = document.querySelector('#map .loading');
+    if (ld) ld.remove();
+    legendEl.hidden = false;
+    loadVintage();
+    loadViewport();
+  });
+  map.on('moveend', loadViewport);
+  map.on('error', e => console.error('map error', e && e.error));
+}
+
+// Run the app only in a browser. The test harness loads this script without a
+// DOM, so the guard keeps init() (and MapLibre) from running there.
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('DOMContentLoaded', init);
+}
+
+// Expose the pure helpers to the offline harness (no effect in the browser).
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { API, fields, REGION_TAS, MIN_PARCEL_ZOOM, MAX_PARCELS,
+    soqlQuery, regionClause, viewportWhere, rowToFeature, rowsToGeoJSON,
+    fmtMoney, fmtDate, esc, saleLine };
+}
+</script>
+</body>
+</html>

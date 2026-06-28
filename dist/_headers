@@ -1,0 +1,14 @@
+# Cloudflare Pages headers — applied to every response.
+# https://developers.cloudflare.com/pages/configuration/headers/
+#
+# connect-src  → the GNB Socrata API (assessment + sales data).
+# img-src      → CARTO basemap raster tiles (+ data:/blob: for MapLibre).
+# worker-src   → MapLibre GL JS spins up its tile worker from a blob: URL.
+# script/style → MapLibre GL JS + CSS from the jsDelivr CDN.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=(), usb=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; img-src 'self' data: blob: https://*.basemaps.cartocdn.com; worker-src 'self' blob:; connect-src 'self' https://gnb.socrata.com https://*.basemaps.cartocdn.com
