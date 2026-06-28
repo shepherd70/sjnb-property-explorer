@@ -1,0 +1,6 @@
+# Saint John NB property assessment & sales explorer
+# All content is public and crawlable.
+User-agent: *
+Allow: /
+
+Sitemap: https://sjnb-property-explorer.pages.dev/sitemap.xml

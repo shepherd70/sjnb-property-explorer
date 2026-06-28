@@ -1,0 +1,16 @@
+{
+  "name": "sjnb-property-explorer",
+  "version": "0.1.0",
+  "description": "A live, single-page map for exploring property assessments and recent sale prices in the Greater Saint John, New Brunswick area, served at the site root.",
+  "private": true,
+  "scripts": {
+    "test": "node test/harness.js",
+    "smoke": "node test/smoke.js",
+    "build": "python build.py"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shepherd70/sjnb-property-explorer.git"
+  },
+  "license": "MIT"
+}
