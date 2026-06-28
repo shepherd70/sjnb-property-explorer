@@ -6,6 +6,9 @@ __pycache__/
 # Node
 node_modules/
 
+# Cloudflare Wrangler local cache
+.wrangler/
+
 # OS
 Thumbs.db
 .DS_Store
