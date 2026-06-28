@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found — Saint John Property Explorer</title>
+<meta name="description" content="That page doesn’t exist. Return to the Greater Saint John, New Brunswick property assessment & sales map.">
+<meta name="robots" content="noindex">
+<style>
+  /* Mirrors the explorer's palette (src/sjnb_explorer.html) — self-contained, no map/JS. */
+  :root { --bg: #0f2231; --accent: #d81b60; --muted: #9fc4dc; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #eaf2f8; background: var(--bg);
+    display: flex; align-items: center; justify-content: center;
+    min-height: 100vh; padding: 24px; text-align: center;
+  }
+  main { max-width: 30rem; }
+  .code {
+    font-size: 13px; font-weight: 600; letter-spacing: .18em;
+    text-transform: uppercase; color: var(--accent);
+  }
+  h1 { font-size: clamp(28px, 7vw, 40px); margin: 8px 0 12px; font-weight: 650; letter-spacing: .2px; }
+  p { color: #cfe2ef; margin: 0 0 24px; }
+  a.home {
+    display: inline-block; background: var(--accent); color: #fff; text-decoration: none;
+    font-weight: 600; padding: 10px 18px; border-radius: 999px;
+  }
+  a.home:hover { background: #b8154f; }
+  .scope { margin-top: 28px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="code">404 · Page not found</div>
+  <h1>This one isn’t on the map.</h1>
+  <p>The page you’re looking for doesn’t exist — but tens of thousands of Greater
+     Saint John parcels do, each with its assessed value and most recent sale.</p>
+  <a class="home" href="/">← Back to the property map</a>
+  <div class="scope">Saint John Property Explorer · assessments &amp; sales since 2009</div>
+</main>
+</body>
+</html>

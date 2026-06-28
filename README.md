@@ -64,12 +64,14 @@ browser (needs internet for the live API, CARTO basemap tiles, and the MapLibre
 CDN). To produce the deployable site:
 
 ```bash
-npm run build      # python build.py  ->  dist/index.html (+ dist/_headers, sitemap, robots)
+npm run build      # python build.py  ->  dist/index.html (+ 404.html, _headers, sitemap, robots)
 ```
 
 `build.py` is standard-library Python (no dependencies): it publishes the
-explorer as `dist/index.html` so it serves at the site root, and copies the
-Cloudflare [`_headers`](_headers), `sitemap.xml`, and `robots.txt` alongside it.
+explorer as `dist/index.html` so it serves at the site root, publishes
+`src/404.html` as `dist/404.html` (Cloudflare Pages serves it with a 404 status
+for unmatched paths, rather than falling back to the app), and copies the
+Cloudflare [`_headers`](_headers), `sitemap.xml`, and `robots.txt` alongside them.
 
 ## Hosting
 
@@ -128,9 +130,10 @@ assessment history, see [PAOL](https://paol-efel.snb.ca/).
 ## Project layout
 
 ```
-build.py                 publishes src/sjnb_explorer.html as dist/index.html (+ _headers, sitemap, robots)
+build.py                 publishes src/ pages as dist/index.html + dist/404.html (+ _headers, sitemap, robots)
 src/sjnb_explorer.html   the explorer (self-contained HTML/CSS/JS; MapLibre GL JS via CDN)
-dist/                    deployable output (index.html + _headers); served at the site root
+src/404.html             styled "page not found" (self-contained; served with a 404 status)
+dist/                    deployable output (index.html, 404.html, _headers, …); served at the site root
 _headers                 Cloudflare security headers + CSP (Socrata API, CARTO tiles, MapLibre worker)
 test/harness.js          offline, deterministic unit harness (self-extracts the app's pure helpers)
 test/smoke.js            live-API smoke test against the GNB Socrata endpoint

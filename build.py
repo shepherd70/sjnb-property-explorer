@@ -7,6 +7,8 @@ browser and needs no build step. This script publishes it as dist/index.html, so
 Cloudflare Pages serves it at the site root (without an index.html at the output
 root, "/" 404s), and copies the static root-level files (Cloudflare _headers,
 sitemap.xml, robots.txt) alongside it so each is reachable at the domain root.
+It also publishes src/404.html as dist/404.html — Cloudflare Pages serves that
+(with a 404 status) for unmatched paths, instead of falling back to the app.
 
 No third-party dependencies (standard library only).
 
@@ -19,8 +21,10 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT / "src" / "sjnb_explorer.html"
+SRC_404 = ROOT / "src" / "404.html"
 DIST = ROOT / "dist"
 INDEX = DIST / "index.html"
+NOT_FOUND = DIST / "404.html"
 
 # Root-level files copied verbatim into the deploy output when present. Cloudflare
 # Pages serves the output dir (dist/) at the domain root, so anything that must be
@@ -37,6 +41,10 @@ def main() -> int:
     DIST.mkdir(exist_ok=True)
     shutil.copyfile(SRC, INDEX)                      # the explorer IS the site root (index.html)
     built = [INDEX]
+
+    if SRC_404.exists():
+        shutil.copyfile(SRC_404, NOT_FOUND)          # Pages serves dist/404.html (status 404) for unmatched paths
+        built.append(NOT_FOUND)
 
     for name in PASSTHROUGH:
         src_file = ROOT / name
